@@ -798,7 +798,7 @@ export default function App() {
     showToast('Spectral noise reduction baked into clip waveform');
   };
 
-  // Keyboard shortcuts (Space Play/Pause, Cmd/Ctrl+Z Undo)
+  // Keyboard shortcuts (Space Play/Pause, Cmd/Ctrl+Z Undo, Delete/Backspace Clip)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
@@ -810,11 +810,19 @@ export default function App() {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
         else handleUndo();
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedClipId) {
+        e.preventDefault();
+        commitProjectChange((p) => ({
+          ...p,
+          clips: p.clips.filter((c) => c.id !== selectedClipId),
+        }));
+        setSelectedClipId(null);
+        showToast('Clip deleted');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleTogglePlay, undoStack, redoStack]);
+  }, [handleTogglePlay, undoStack, redoStack, selectedClipId, commitProjectChange, showToast]);
 
   const activeTrack =
     project.tracks.find((t) => t.id === selectedTrackId) || project.tracks[0] || null;
@@ -973,6 +981,7 @@ export default function App() {
                 clips: p.clips.filter((c) => c.id !== clipId),
               }));
               if (selectedClipId === clipId) setSelectedClipId(null);
+              showToast('Clip deleted');
             }}
             onUpdateClip={(clipId, patch) => {
               commitProjectChange((p) => ({

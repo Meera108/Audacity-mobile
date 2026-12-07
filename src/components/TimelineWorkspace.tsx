@@ -15,6 +15,7 @@ import {
   Volume2,
   VolumeX,
   Wand2,
+  X,
 } from 'lucide-react';
 import {
   AudioAsset,
@@ -253,9 +254,18 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
       {/* Contextual Clip Editor Strip (visible when a clip is selected) */}
       {selectedClip && (
         <div className="bg-[#151C28] border-b border-slate-800 px-3 md:px-5 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
-          <span className="text-xs font-semibold text-teal-300 truncate max-w-[120px] shrink-0 mr-1">
+          <span className="text-xs font-semibold text-teal-300 truncate max-w-[110px] shrink-0">
             {selectedClip.name}
           </span>
+          <button
+            type="button"
+            onClick={() => onDeleteClip(selectedClip.id)}
+            aria-label="Delete clip"
+            className="min-h-[36px] px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/40 text-rose-200 text-xs font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Delete</span>
+          </button>
           <button
             type="button"
             onClick={() => onSplitClipAtPlayhead(selectedClip.id)}
@@ -359,15 +369,6 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
               className="w-16 studio-slider"
             />
           </div>
-          <button
-            type="button"
-            onClick={() => onDeleteClip(selectedClip.id)}
-            aria-label="Delete clip"
-            className="min-h-[36px] px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-medium flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>Delete</span>
-          </button>
         </div>
       )}
 
@@ -679,9 +680,26 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                           style={{ backgroundColor: track.color }}
                         >
                           <span className="truncate font-semibold">{clip.name}</span>
-                          <span className="font-mono-num shrink-0 ml-1 opacity-80">
-                            {clip.duration.toFixed(1)}s
-                          </span>
+                          <div className="flex items-center gap-1 shrink-0 ml-1">
+                            <span className="font-mono-num opacity-80">
+                              {clip.duration.toFixed(1)}s
+                            </span>
+                            {isSelected && widthPx >= 64 && (
+                              <button
+                                type="button"
+                                onPointerDown={(e) => e.stopPropagation()}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onDeleteClip(clip.id);
+                                }}
+                                aria-label={`Delete ${clip.name}`}
+                                title="Delete clip"
+                                className="w-4 h-4 rounded bg-slate-950/20 hover:bg-rose-600 hover:text-white flex items-center justify-center cursor-pointer"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
                         </div>
 
                         {/* Waveform Body */}
