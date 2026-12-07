@@ -10,6 +10,8 @@ interface WaveformCanvasProps {
   selected: boolean;
 }
 
+const MAX_TILE_PX = 1600;
+
 export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
   buffer,
   clip,
@@ -18,15 +20,71 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
   heightPx,
   selected,
 }) => {
+  const totalW = Math.max(1, Math.floor(widthPx));
+  const totalH = Math.max(1, Math.floor(heightPx));
+  const tileCount = Math.max(1, Math.ceil(totalW / MAX_TILE_PX));
+
+  const tiles: { index: number; startPx: number; tileW: number }[] = [];
+  for (let i = 0; i < tileCount; i++) {
+    const startPx = i * MAX_TILE_PX;
+    const tileW = Math.min(MAX_TILE_PX, totalW - startPx);
+    if (tileW > 0) {
+      tiles.push({ index: i, startPx, tileW });
+    }
+  }
+
+  return (
+    <div
+      style={{ width: `${totalW}px`, height: `${totalH}px` }}
+      className="flex pointer-events-none"
+    >
+      {tiles.map((t) => (
+        <WaveformTile
+          key={t.index}
+          buffer={buffer}
+          clip={clip}
+          color={color}
+          totalWidthPx={totalW}
+          tileStartPx={t.startPx}
+          tileWidthPx={t.tileW}
+          heightPx={totalH}
+          selected={selected}
+        />
+      ))}
+    </div>
+  );
+};
+
+interface WaveformTileProps {
+  buffer: AudioBuffer;
+  clip: Clip;
+  color: string;
+  totalWidthPx: number;
+  tileStartPx: number;
+  tileWidthPx: number;
+  heightPx: number;
+  selected: boolean;
+}
+
+const WaveformTile: React.FC<WaveformTileProps> = ({
+  buffer,
+  clip,
+  color,
+  totalWidthPx,
+  tileStartPx,
+  tileWidthPx,
+  heightPx,
+  selected,
+}) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || widthPx <= 2 || heightPx <= 2) return;
+    if (!canvas || tileWidthPx <= 1 || heightPx <= 2) return;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.floor(widthPx);
-    const h = Math.floor(heightPx);
+    const w = tileWidthPx;
+    const h = heightPx;
 
     canvas.width = w * dpr;
     canvas.height = h * dpr;
@@ -47,8 +105,8 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
     if (totalSamples <= 0) return;
 
     const midY = h / 2;
-    const maxAmp = (h / 2) - 4;
-    const samplesPerPx = totalSamples / w;
+    const maxAmp = h / 2 - 4;
+    const samplesPerPx = totalSamples / totalWidthPx;
 
     // Center hairline
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
@@ -58,12 +116,13 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
     ctx.lineTo(w, midY);
     ctx.stroke();
 
-    // Draw Peak & RMS waveform columns
-    for (let x = 0; x < w; x++) {
-      const s0 = startSample + Math.floor(x * samplesPerPx);
+    // Draw Peak & RMS waveform columns for this tile slice
+    for (let localX = 0; localX < w; localX++) {
+      const globalX = tileStartPx + localX;
+      const s0 = startSample + Math.floor(globalX * samplesPerPx);
       const s1 = Math.min(
         channelData.length,
-        startSample + Math.floor((x + 1) * samplesPerPx) + 1
+        startSample + Math.floor((globalX + 1) * samplesPerPx) + 1
       );
 
       let min = 0;
@@ -82,8 +141,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
 
       const rms = count > 0 ? Math.sqrt(sumSq / count) : 0;
 
-      // Apply visual clip gain + fadeIn / fadeOut envelope
-      const timeInClip = (x / w) * clip.duration;
+      const timeInClip = (globalX / totalWidthPx) * clip.duration;
       let env = clip.gain;
       if (clip.fadeIn > 0.01 && timeInClip < clip.fadeIn) {
         env *= timeInClip / clip.fadeIn;
@@ -96,58 +154,80 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
       const peakBot = midY + Math.min(1, Math.abs(min) * env) * maxAmp;
       const rmsAmp = Math.min(1, rms * env) * maxAmp;
 
-      // Outer peak bar
       ctx.fillStyle = selected ? color : `${color}B8`;
-      ctx.fillRect(x, peakTop, 1, Math.max(1.5, peakBot - peakTop));
+      ctx.fillRect(localX, peakTop, 1, Math.max(1.5, peakBot - peakTop));
 
-      // Inner dense RMS core
       ctx.fillStyle = selected ? '#FFFFFFCC' : `${color}EE`;
-      ctx.fillRect(x, midY - rmsAmp, 1, Math.max(1, rmsAmp * 2));
+      ctx.fillRect(localX, midY - rmsAmp, 1, Math.max(1, rmsAmp * 2));
     }
 
-    // Draw Fade-In & Fade-Out shaded curves
+    // Draw Fade-In & Fade-Out shaded curves mapped to tile coordinates
     if (clip.fadeIn > 0.02) {
-      const fadeW = Math.min(w, (clip.fadeIn / clip.duration) * w);
-      ctx.fillStyle = 'rgba(11, 14, 20, 0.52)';
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(fadeW, 0);
-      ctx.lineTo(0, h);
-      ctx.closePath();
-      ctx.fill();
+      const fadeW = Math.min(totalWidthPx, (clip.fadeIn / clip.duration) * totalWidthPx);
+      if (tileStartPx < fadeW) {
+        ctx.save();
+        ctx.translate(-tileStartPx, 0);
+        ctx.fillStyle = 'rgba(11, 14, 20, 0.52)';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(fadeW, 0);
+        ctx.lineTo(0, h);
+        ctx.closePath();
+        ctx.fill();
 
-      ctx.strokeStyle = 'rgba(248, 250, 252, 0.55)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(0, h);
-      ctx.lineTo(fadeW, 0);
-      ctx.stroke();
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, h);
+        ctx.lineTo(fadeW, 0);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     if (clip.fadeOut > 0.02) {
-      const fadeW = Math.min(w, (clip.fadeOut / clip.duration) * w);
-      ctx.fillStyle = 'rgba(11, 14, 20, 0.52)';
-      ctx.beginPath();
-      ctx.moveTo(w - fadeW, 0);
-      ctx.lineTo(w, 0);
-      ctx.lineTo(w, h);
-      ctx.closePath();
-      ctx.fill();
+      const fadeW = Math.min(totalWidthPx, (clip.fadeOut / clip.duration) * totalWidthPx);
+      const fadeStart = totalWidthPx - fadeW;
+      if (tileStartPx + w > fadeStart) {
+        ctx.save();
+        ctx.translate(-tileStartPx, 0);
+        ctx.fillStyle = 'rgba(11, 14, 20, 0.52)';
+        ctx.beginPath();
+        ctx.moveTo(fadeStart, 0);
+        ctx.lineTo(totalWidthPx, 0);
+        ctx.lineTo(totalWidthPx, h);
+        ctx.closePath();
+        ctx.fill();
 
-      ctx.strokeStyle = 'rgba(248, 250, 252, 0.55)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(w - fadeW, 0);
-      ctx.lineTo(w, h);
-      ctx.stroke();
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(fadeStart, 0);
+        ctx.lineTo(totalWidthPx, h);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
-  }, [buffer, clip.offset, clip.duration, clip.gain, clip.fadeIn, clip.fadeOut, color, widthPx, heightPx, selected]);
+  }, [
+    buffer,
+    clip.offset,
+    clip.duration,
+    clip.gain,
+    clip.fadeIn,
+    clip.fadeOut,
+    color,
+    totalWidthPx,
+    tileStartPx,
+    tileWidthPx,
+    heightPx,
+    selected,
+  ]);
 
   return (
     <canvas
       ref={canvasRef}
-      style={{ width: `${widthPx}px`, height: `${heightPx}px` }}
-      className="block pointer-events-none"
+      style={{ width: `${tileWidthPx}px`, height: `${heightPx}px` }}
+      className="block shrink-0 pointer-events-none"
     />
   );
 };

@@ -992,6 +992,17 @@ export default function App() {
             onNormalizeClip={handleNormalizeClip}
             onReverseClip={handleReverseClip}
             onTrimClipToSelection={handleTrimClipToSelection}
+            onZoomIn={() => setPixelsPerSecond((z) => Math.min(200, Math.round(z * 1.25)))}
+            onZoomOut={() => setPixelsPerSecond((z) => Math.max(4, Math.floor(z / 1.3)))}
+            onFitTimeline={(visibleWidthPx) => {
+              const maxEnd = project.clips.reduce(
+                (m, c) => Math.max(m, c.startTime + c.duration),
+                0
+              );
+              if (maxEnd <= 0.1) return;
+              const fitPps = Math.max(4, Math.min(180, (visibleWidthPx - 24) / maxEnd));
+              setPixelsPerSecond(fitPps);
+            }}
           />
 
           <EffectsDrawer

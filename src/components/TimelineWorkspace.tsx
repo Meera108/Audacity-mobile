@@ -16,6 +16,8 @@ import {
   VolumeX,
   Wand2,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   AudioAsset,
@@ -60,6 +62,9 @@ interface TimelineWorkspaceProps {
   onNormalizeClip: (clipId: string) => void;
   onReverseClip: (clipId: string) => void;
   onTrimClipToSelection: (clipId: string) => void;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onFitTimeline: (visibleWidthPx: number) => void;
 }
 
 export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
@@ -96,6 +101,9 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
   onNormalizeClip,
   onReverseClip,
   onTrimClipToSelection,
+  onZoomIn,
+  onZoomOut,
+  onFitTimeline,
 }) => {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [dragState, setDragState] = useState<{
@@ -248,6 +256,36 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
             <Upload className="w-3.5 h-3.5 text-teal-400" />
             <span>Import</span>
           </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={onZoomOut}
+              aria-label="Zoom out timeline"
+              className="min-h-[36px] min-w-[36px] rounded-lg bg-[#1A2130] hover:bg-[#222B3E] text-slate-200 flex items-center justify-center cursor-pointer"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onZoomIn}
+              aria-label="Zoom in timeline"
+              className="min-h-[36px] min-w-[36px] rounded-lg bg-[#1A2130] hover:bg-[#222B3E] text-slate-200 flex items-center justify-center cursor-pointer"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+            {maxClipEnd > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const w = scrollContainerRef.current?.clientWidth || 300;
+                  onFitTimeline(w);
+                }}
+                className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#1A2130] hover:bg-[#222B3E] text-teal-300 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Fit All
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -525,7 +563,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
         {/* Right Scrollable Waveform Timeline */}
         <div
           ref={scrollContainerRef}
-          className="flex-1 overflow-x-auto overflow-y-auto relative bg-[#0B0E14]"
+          className="flex-1 overflow-x-auto overflow-y-auto touch-pan-x touch-pan-y relative bg-[#0B0E14]"
         >
           <div style={{ width: `${timelineWidthPx}px` }} className="relative min-h-full">
             {/* Time Ruler */}
@@ -653,7 +691,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                             return;
                           }
 
-                          if (toolMode === 'move' || isSelected) {
+                          if (toolMode === 'move') {
                             setDragState({
                               type: 'move',
                               clipId: clip.id,
@@ -664,11 +702,13 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                               sourceDuration: clip.sourceDuration,
                               anchorTime: t,
                             });
-                          } else {
-                            onScrub(t);
                           }
                         }}
-                        className={`absolute top-2 bottom-2 rounded-xl overflow-hidden transition-shadow touch-none ${
+                        className={`absolute top-2 bottom-2 rounded-xl overflow-hidden transition-shadow ${
+                          toolMode === 'move' || toolMode === 'range'
+                            ? 'touch-none'
+                            : 'touch-pan-x touch-pan-y'
+                        } ${
                           isSelected
                             ? 'ring-2 ring-white bg-[#1B2434] shadow-lg shadow-black/40 z-10'
                             : 'ring-1 ring-slate-700/80 bg-[#151C28]/95 hover:ring-slate-500'
@@ -736,10 +776,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                               anchorTime: 0,
                             });
                           }}
-                          className="absolute left-0 top-5 bottom-0 w-3 cursor-ew-resize hover:bg-white/20 flex items-center justify-center"
+                          className="absolute left-0 top-5 bottom-0 w-4 cursor-ew-resize touch-none hover:bg-white/20 flex items-center justify-center"
                           title="Drag to trim start"
                         >
-                          <div className="w-0.5 h-4 bg-white/50 rounded-full" />
+                          <div className="w-0.5 h-4 bg-white/60 rounded-full" />
                         </div>
 
                         {/* Trim End Handle */}
@@ -758,10 +798,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                               anchorTime: 0,
                             });
                           }}
-                          className="absolute right-0 top-5 bottom-0 w-3 cursor-ew-resize hover:bg-white/20 flex items-center justify-center"
+                          className="absolute right-0 top-5 bottom-0 w-4 cursor-ew-resize touch-none hover:bg-white/20 flex items-center justify-center"
                           title="Drag to trim end"
                         >
-                          <div className="w-0.5 h-4 bg-white/50 rounded-full" />
+                          <div className="w-0.5 h-4 bg-white/60 rounded-full" />
                         </div>
                       </div>
                     );
