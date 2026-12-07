@@ -1,0 +1,6 @@
+{
+  "name": "WaveForge Studio",
+  "description": "Mobile-first multi-track audio recorder, editor, spectral noise reduction, studio effects, cloud sync, and high-fidelity export workstation.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

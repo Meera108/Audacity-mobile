@@ -1,0 +1,253 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function ownsProject(projectId) {
+      return exists(/databases/$(database)/documents/projects/$(projectId))
+        && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+    }
+
+    // Validation Blueprints
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid && data.uid.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMasterEffects(fx) {
+      return fx is map
+        && fx.keys().hasAll(['eqLow', 'eqMid', 'eqHigh', 'compThreshold', 'compRatio', 'limiterEnabled', 'masterGain'])
+        && fx.keys().hasOnly(['eqLow', 'eqMid', 'eqHigh', 'compThreshold', 'compRatio', 'limiterEnabled', 'masterGain'])
+        && fx.eqLow is number && fx.eqLow >= -24 && fx.eqLow <= 24
+        && fx.eqMid is number && fx.eqMid >= -24 && fx.eqMid <= 24
+        && fx.eqHigh is number && fx.eqHigh >= -24 && fx.eqHigh <= 24
+        && fx.compThreshold is number && fx.compThreshold >= -60 && fx.compThreshold <= 0
+        && fx.compRatio is number && fx.compRatio >= 1 && fx.compRatio <= 20
+        && fx.limiterEnabled is bool
+        && fx.masterGain is number && fx.masterGain >= 0 && fx.masterGain <= 2;
+    }
+
+    function isValidProject(data, projectId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'sampleRate', 'bpm', 'durationSec', 'trackCount', 'masterEffects', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'sampleRate', 'bpm', 'durationSec', 'trackCount', 'masterEffects', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == projectId
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.sampleRate is number && (data.sampleRate == 44100 || data.sampleRate == 48000 || data.sampleRate == 96000)
+        && data.bpm is number && data.bpm >= 30 && data.bpm <= 300
+        && data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 7200
+        && data.trackCount is int && data.trackCount >= 0 && data.trackCount <= 32
+        && isValidMasterEffects(data.masterEffects)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTrackEffects(fx) {
+      return fx is map
+        && fx.keys().hasAll(['eqLow', 'eqMid', 'eqHigh', 'compThreshold', 'compRatio', 'reverbMix', 'reverbDecay', 'delayTimeMs', 'delayFeedback', 'delayMix', 'noiseReductionDb', 'noiseSensitivity', 'highPassHz'])
+        && fx.keys().hasOnly(['eqLow', 'eqMid', 'eqHigh', 'compThreshold', 'compRatio', 'reverbMix', 'reverbDecay', 'delayTimeMs', 'delayFeedback', 'delayMix', 'noiseReductionDb', 'noiseSensitivity', 'highPassHz'])
+        && fx.eqLow is number && fx.eqLow >= -24 && fx.eqLow <= 24
+        && fx.eqMid is number && fx.eqMid >= -24 && fx.eqMid <= 24
+        && fx.eqHigh is number && fx.eqHigh >= -24 && fx.eqHigh <= 24
+        && fx.compThreshold is number && fx.compThreshold >= -60 && fx.compThreshold <= 0
+        && fx.compRatio is number && fx.compRatio >= 1 && fx.compRatio <= 20
+        && fx.reverbMix is number && fx.reverbMix >= 0 && fx.reverbMix <= 1
+        && fx.reverbDecay is number && fx.reverbDecay >= 0.1 && fx.reverbDecay <= 8
+        && fx.delayTimeMs is number && fx.delayTimeMs >= 10 && fx.delayTimeMs <= 2000
+        && fx.delayFeedback is number && fx.delayFeedback >= 0 && fx.delayFeedback <= 0.9
+        && fx.delayMix is number && fx.delayMix >= 0 && fx.delayMix <= 1
+        && fx.noiseReductionDb is number && fx.noiseReductionDb >= 0 && fx.noiseReductionDb <= 36
+        && fx.noiseSensitivity is number && fx.noiseSensitivity >= 0.5 && fx.noiseSensitivity <= 4
+        && fx.highPassHz is number && fx.highPassHz >= 0 && fx.highPassHz <= 300;
+    }
+
+    function isValidTrack(data, projectId, trackId) {
+      return data.keys().hasAll(['id', 'projectId', 'ownerId', 'name', 'color', 'order', 'volume', 'pan', 'muted', 'solo', 'effects', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'projectId', 'ownerId', 'name', 'color', 'order', 'volume', 'pan', 'muted', 'solo', 'effects', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == trackId
+        && isValidId(data.projectId) && data.projectId == projectId
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.color is string && data.color.size() >= 1 && data.color.size() <= 32
+        && data.order is int && data.order >= 0 && data.order <= 64
+        && data.volume is number && data.volume >= 0 && data.volume <= 2
+        && data.pan is number && data.pan >= -1 && data.pan <= 1
+        && data.muted is bool
+        && data.solo is bool
+        && isValidTrackEffects(data.effects)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClip(data, projectId, clipId) {
+      return data.keys().hasAll(['id', 'projectId', 'trackId', 'ownerId', 'name', 'startTime', 'offset', 'duration', 'sourceDuration', 'gain', 'fadeIn', 'fadeOut', 'sampleRate', 'channels', 'assetId', 'chunkCount', 'mimeType', 'peaks', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'projectId', 'trackId', 'ownerId', 'name', 'startTime', 'offset', 'duration', 'sourceDuration', 'gain', 'fadeIn', 'fadeOut', 'sampleRate', 'channels', 'assetId', 'chunkCount', 'mimeType', 'peaks', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == clipId
+        && isValidId(data.projectId) && data.projectId == projectId
+        && isValidId(data.trackId)
+        && isValidId(data.assetId)
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.startTime is number && data.startTime >= 0 && data.startTime <= 7200
+        && data.offset is number && data.offset >= 0 && data.offset <= 7200
+        && data.duration is number && data.duration > 0 && data.duration <= 7200
+        && data.sourceDuration is number && data.sourceDuration > 0 && data.sourceDuration <= 7200
+        && data.gain is number && data.gain >= 0 && data.gain <= 4
+        && data.fadeIn is number && data.fadeIn >= 0 && data.fadeIn <= 300
+        && data.fadeOut is number && data.fadeOut >= 0 && data.fadeOut <= 300
+        && data.sampleRate is number && data.sampleRate >= 8000 && data.sampleRate <= 192000
+        && data.channels is int && (data.channels == 1 || data.channels == 2)
+        && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 60
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 64
+        && data.peaks is list && data.peaks.size() <= 200 && (data.peaks.size() == 0 || data.peaks[0] is number)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChunk(data, projectId) {
+      return data.keys().hasAll(['projectId', 'ownerId', 'assetId', 'chunkIndex', 'data', 'createdAt'])
+        && data.keys().hasOnly(['projectId', 'ownerId', 'assetId', 'chunkIndex', 'data', 'createdAt'])
+        && isValidId(data.projectId) && data.projectId == projectId
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && isValidId(data.assetId)
+        && data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 60
+        && data.data is string && data.data.size() >= 1 && data.data.size() <= 400000
+        && data.createdAt is timestamp;
+    }
+
+    // Users Collection (PII isolated to owner)
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Projects Collection
+    match /projects/{projectId} {
+      allow get: if isVerifiedUser() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(projectId)
+        && isValidProject(incoming(), projectId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(projectId)
+        && existing().ownerId == request.auth.uid
+        && isValidProject(incoming(), projectId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'sampleRate', 'bpm', 'durationSec', 'trackCount', 'masterEffects', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+
+      // Subcollection: Tracks
+      match /tracks/{trackId} {
+        allow get: if isVerifiedUser() && isValidId(projectId) && isValidId(trackId) && existing().ownerId == request.auth.uid && ownsProject(projectId);
+        allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(projectId) && isValidId(trackId)
+          && isValidTrack(incoming(), projectId, trackId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && ownsProject(projectId);
+        allow update: if isVerifiedUser()
+          && isValidId(projectId) && isValidId(trackId)
+          && existing().ownerId == request.auth.uid
+          && isValidTrack(incoming(), projectId, trackId)
+          && incoming().id == existing().id
+          && incoming().projectId == existing().projectId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'color', 'order', 'volume', 'pan', 'muted', 'solo', 'effects', 'updatedAt'])
+          && ownsProject(projectId);
+        allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(trackId) && existing().ownerId == request.auth.uid && ownsProject(projectId);
+      }
+
+      // Subcollection: Clips
+      match /clips/{clipId} {
+        allow get: if isVerifiedUser() && isValidId(projectId) && isValidId(clipId) && existing().ownerId == request.auth.uid && ownsProject(projectId);
+        allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(projectId) && isValidId(clipId)
+          && isValidClip(incoming(), projectId, clipId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && ownsProject(projectId);
+        allow update: if isVerifiedUser()
+          && isValidId(projectId) && isValidId(clipId)
+          && existing().ownerId == request.auth.uid
+          && isValidClip(incoming(), projectId, clipId)
+          && incoming().id == existing().id
+          && incoming().projectId == existing().projectId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['trackId', 'name', 'startTime', 'offset', 'duration', 'sourceDuration', 'gain', 'fadeIn', 'fadeOut', 'assetId', 'chunkCount', 'mimeType', 'peaks', 'updatedAt'])
+          && ownsProject(projectId);
+        allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(clipId) && existing().ownerId == request.auth.uid && ownsProject(projectId);
+      }
+
+      // Subcollection: Audio Chunks
+      match /chunks/{chunkId} {
+        allow get: if isVerifiedUser() && isValidId(projectId) && isValidId(chunkId) && existing().ownerId == request.auth.uid && ownsProject(projectId);
+        allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(projectId) && isValidId(chunkId)
+          && isValidChunk(incoming(), projectId)
+          && incoming().createdAt == request.time
+          && ownsProject(projectId);
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(chunkId) && existing().ownerId == request.auth.uid && ownsProject(projectId);
+      }
+    }
+  }
+}

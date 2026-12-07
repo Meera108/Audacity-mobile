@@ -1,0 +1,185 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated studio user profile (PII restricted to owner)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Multi-track audio studio project metadata and master bus settings",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "sampleRate": { "type": "number", "enum": [44100, 48000, 96000] },
+        "bpm": { "type": "number" },
+        "durationSec": { "type": "number" },
+        "trackCount": { "type": "integer" },
+        "masterEffects": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "sampleRate",
+        "bpm",
+        "durationSec",
+        "trackCount",
+        "masterEffects",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Track": {
+      "title": "Track",
+      "description": "Individual audio track inside a project with channel strip & FX settings",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "color": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "order": { "type": "integer" },
+        "volume": { "type": "number" },
+        "pan": { "type": "number" },
+        "muted": { "type": "boolean" },
+        "solo": { "type": "boolean" },
+        "effects": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "projectId",
+        "ownerId",
+        "name",
+        "color",
+        "order",
+        "volume",
+        "pan",
+        "muted",
+        "solo",
+        "effects",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Clip": {
+      "title": "Clip",
+      "description": "Audio clip region on a track timeline referencing chunked cloud audio",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trackId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "startTime": { "type": "number" },
+        "offset": { "type": "number" },
+        "duration": { "type": "number" },
+        "sourceDuration": { "type": "number" },
+        "gain": { "type": "number" },
+        "fadeIn": { "type": "number" },
+        "fadeOut": { "type": "number" },
+        "sampleRate": { "type": "number" },
+        "channels": { "type": "integer" },
+        "assetId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chunkCount": { "type": "integer" },
+        "mimeType": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "peaks": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "projectId",
+        "trackId",
+        "ownerId",
+        "name",
+        "startTime",
+        "offset",
+        "duration",
+        "sourceDuration",
+        "gain",
+        "fadeIn",
+        "fadeOut",
+        "sampleRate",
+        "channels",
+        "assetId",
+        "chunkCount",
+        "mimeType",
+        "peaks",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AudioChunk": {
+      "title": "AudioChunk",
+      "description": "Bounded base64 chunk of compressed audio payload for a cloud-synced clip",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "assetId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chunkIndex": { "type": "integer" },
+        "data": { "type": "string", "minLength": 1, "maxLength": 400000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "ownerId", "assetId", "chunkIndex", "data", "createdAt"]
+    },
+    "CustomPreset": {
+      "title": "CustomPreset",
+      "description": "User-saved voice and audio effects preset",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "effects": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "effects", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Owner-only user profile document"
+    },
+    "/users/{userId}/presets/{presetId}": {
+      "schema": { "$ref": "#/entities/CustomPreset" },
+      "description": "User-owned saved custom voice and audio effects presets"
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "User-owned multi-track audio studio project"
+    },
+    "/projects/{projectId}/tracks/{trackId}": {
+      "schema": { "$ref": "#/entities/Track" },
+      "description": "Tracks belonging to a project"
+    },
+    "/projects/{projectId}/clips/{clipId}": {
+      "schema": { "$ref": "#/entities/Clip" },
+      "description": "Audio clips belonging to a project"
+    },
+    "/projects/{projectId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/AudioChunk" },
+      "description": "Bounded audio payload chunks belonging to a project"
+    }
+  }
+}
